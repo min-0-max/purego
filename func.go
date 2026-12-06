@@ -127,6 +127,13 @@ func RegisterLibFunc(fptr any, handle uintptr, name string) {
 //
 // [Cgo rules]: https://pkg.go.dev/cmd/cgo#hdr-Go_references_to_C
 func RegisterFunc(fptr any, cfn uintptr) {
+	registerFunc(fptr, cfn, nil)
+}
+
+// registerFunc implements RegisterFunc. When handoff is not nil and holds a
+// function address at the time of a call, the call runs through that function
+// in place of the syscallX trampoline.
+func registerFunc(fptr any, cfn uintptr, handoff *uintptr) {
 	const is32bit = unsafe.Sizeof(uintptr(0)) == 4
 	fn := reflect.ValueOf(fptr).Elem()
 	ty := fn.Type()
@@ -372,7 +379,11 @@ func RegisterFunc(fptr any, cfn uintptr) {
 			syscall.a1, syscall.a2, _ = syscall_syscallN(cfn, sysargs[:numStack]...)
 			syscall.f1 = syscall.a2 // on amd64 a2 stores the float return. On 32bit platforms floats aren't support
 		} else {
-			syscall = syscall_SyscallN(cfn, sysargs[:], floats[:], arm64_r8)
+			trampoline := syscallXABI0
+			if handoff != nil && *handoff != 0 {
+				trampoline = *handoff
+			}
+			syscall = syscall_SyscallN(trampoline, cfn, sysargs[:], floats[:], arm64_r8)
 		}
 		defer thePool.Put(syscall)
 		if ty.NumOut() == 0 {
