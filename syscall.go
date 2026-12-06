@@ -31,7 +31,7 @@ type syscallArgs struct {
 	arm64_r8                                                                            uintptr
 }
 
-func syscall_SyscallN(fn uintptr, sysargs []uintptr, floats []uintptr, r8 uintptr) *syscallArgs {
+func syscall_SyscallN(trampoline, fn uintptr, sysargs []uintptr, floats []uintptr, r8 uintptr) *syscallArgs {
 	s := thePool.Get().(*syscallArgs)
 	*s = syscallArgs{
 		fn: fn,
@@ -47,7 +47,7 @@ func syscall_SyscallN(fn uintptr, sysargs []uintptr, floats []uintptr, r8 uintpt
 		f5: floats[4], f6: floats[5], f7: floats[6], f8: floats[7],
 		arm64_r8: r8,
 	}
-	runtime_cgocall(syscallXABI0, unsafe.Pointer(s))
+	runtime_cgocall(trampoline, unsafe.Pointer(s))
 	return s
 }
 
@@ -89,7 +89,7 @@ func SyscallN(fn uintptr, args ...uintptr) (r1, r2, err uintptr) {
 	copy(tmp[:], args)
 	var floats [maxArgs]uintptr
 	copy(floats[:], tmp[:])
-	s := syscall_SyscallN(fn, tmp[:], floats[:], 0)
+	s := syscall_SyscallN(syscallXABI0, fn, tmp[:], floats[:], 0)
 	defer thePool.Put(s)
 	return s.a1, s.a2, s.a3
 }

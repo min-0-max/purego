@@ -57,7 +57,22 @@ TEXT callbackasm1(SB), NOSPLIT|NOFRAME, $0
 	MOVD R13, R1                    // frame (&callbackArgs{...})
 	MOVD $0, R3                     // ctxt uintptr
 
+#ifdef GOOS_linux
+	MOVD ·callbackHandoff(SB), R9
+	CBZ  R9, crosscall
+
+	// The callback handoff is a C function. The frame of this function keeps
+	// RSP aligned to 16 bytes, as a C function requires.
+	MOVD $0, R2 // n
+	BL   (R9)   // callbackHandoff(fn, frame, n, ctxt)
+	B    called
+
+crosscall:
+#endif
 	BL crosscall2(SB)
+#ifdef GOOS_linux
+called:
+#endif
 
 	// Get callback result.
 	MOVD  $(callbackArgs__size)(RSP), R13

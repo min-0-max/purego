@@ -185,7 +185,26 @@ TEXT callbackasm1(SB), NOSPLIT|NOFRAME, $0
 	MOVQ AX, SI                     // frame (address of callbackArgs)
 	MOVQ $0, CX                     // context
 
+#ifdef GOOS_linux
+	MOVQ  ·callbackHandoff(SB), R11
+	TESTQ R11, R11
+	JZ    crosscall
+
+	// The callback handoff is a C function, which requires the stack
+	// pointer aligned to 16 bytes at the call. R12 is callee-saved in C.
+	MOVQ $0, DX     // n
+	MOVQ SP, R12
+	ANDQ $~15, SP
+	CALL R11        // callbackHandoff(fn, frame, n, ctxt)
+	MOVQ R12, SP
+	JMP  called
+
+crosscall:
+#endif
 	CALL crosscall2(SB) // runtime.cgocallback(fn, frame, ctxt uintptr)
+#ifdef GOOS_linux
+called:
+#endif
 
 	// Get callback result.
 	MOVQ (24+callbackArgs_result)(SP), AX
