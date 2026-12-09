@@ -6,6 +6,18 @@
 #include "textflag.h"
 #include "abi_amd64.h"
 #include "go_asm.h"
+
+// PUREGO_HANDOFF marks the systems whose callback stub calls the callback handoff
+// of handoff.go: Linux, macOS and iOS, which the build tag darwin also selects.
+#ifdef GOOS_linux
+#define PUREGO_HANDOFF
+#endif
+#ifdef GOOS_darwin
+#define PUREGO_HANDOFF
+#endif
+#ifdef GOOS_ios
+#define PUREGO_HANDOFF
+#endif
 #include "funcdata.h"
 
 #define STACK_SIZE 224
@@ -185,7 +197,7 @@ TEXT callbackasm1(SB), NOSPLIT|NOFRAME, $0
 	MOVQ AX, SI                     // frame (address of callbackArgs)
 	MOVQ $0, CX                     // context
 
-#ifdef GOOS_linux
+#ifdef PUREGO_HANDOFF
 	MOVQ  ·callbackHandoff(SB), R11
 	TESTQ R11, R11
 	JZ    crosscall
@@ -202,7 +214,7 @@ TEXT callbackasm1(SB), NOSPLIT|NOFRAME, $0
 crosscall:
 #endif
 	CALL crosscall2(SB) // runtime.cgocallback(fn, frame, ctxt uintptr)
-#ifdef GOOS_linux
+#ifdef PUREGO_HANDOFF
 called:
 #endif
 

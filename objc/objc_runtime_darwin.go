@@ -67,6 +67,12 @@ var (
 	_Block_release func(Block)
 )
 
+// The message functions objc_msgSend and objc_msgSendSuper2, also in their typed
+// forms of Send and SendSuper, are registered with RegisterFuncHandoff: while a
+// program installs a call handoff with purego.SetHandoff, every message passes
+// through it, so the handoff can run each message on the thread that the program
+// chooses, such as the main thread for a message of its worker. Without a
+// handoff a message runs on the calling thread.
 func init() {
 	objc, err := purego.Dlopen("/usr/lib/libobjc.A.dylib", purego.RTLD_GLOBAL|purego.RTLD_NOW)
 	if err != nil {
@@ -86,12 +92,12 @@ func init() {
 			panic(fmt.Errorf("objc: %w", err))
 		}
 	}
-	purego.RegisterFunc(&objc_msgSend, objc_msgSend_fn)
+	purego.RegisterFuncHandoff(&objc_msgSend, objc_msgSend_fn)
 	objc_msgSendSuper2_fn, err = purego.Dlsym(objc, "objc_msgSendSuper2")
 	if err != nil {
 		panic(fmt.Errorf("objc: %w", err))
 	}
-	purego.RegisterFunc(&objc_msgSendSuper2, objc_msgSendSuper2_fn)
+	purego.RegisterFuncHandoff(&objc_msgSendSuper2, objc_msgSendSuper2_fn)
 	purego.RegisterLibFunc(&object_getClass, objc, "object_getClass")
 	purego.RegisterLibFunc(&objc_getClass, objc, "objc_getClass")
 	purego.RegisterLibFunc(&objc_getProtocol, objc, "objc_getProtocol")
@@ -164,9 +170,9 @@ func Send[T any](id ID, sel SEL, args ...any) T {
 	if runtime.GOARCH == "amd64" &&
 		reflect.ValueOf(zero).Kind() == reflect.Struct &&
 		reflect.ValueOf(zero).Type().Size() > maxRegAllocStructSize {
-		purego.RegisterFunc(&fn, objc_msgSend_stret_fn)
+		purego.RegisterFuncHandoff(&fn, objc_msgSend_stret_fn)
 	} else {
-		purego.RegisterFunc(&fn, objc_msgSend_fn)
+		purego.RegisterFuncHandoff(&fn, objc_msgSend_fn)
 	}
 	return fn(id, sel, args...)
 }
@@ -204,9 +210,9 @@ func SendSuper[T any](id ID, sel SEL, args ...any) T {
 	if runtime.GOARCH == "amd64" &&
 		reflect.ValueOf(zero).Kind() == reflect.Struct &&
 		reflect.ValueOf(zero).Type().Size() > maxRegAllocStructSize {
-		purego.RegisterFunc(&fn, objc_msgSendSuper2_stret_fn)
+		purego.RegisterFuncHandoff(&fn, objc_msgSendSuper2_stret_fn)
 	} else {
-		purego.RegisterFunc(&fn, objc_msgSendSuper2_fn)
+		purego.RegisterFuncHandoff(&fn, objc_msgSendSuper2_fn)
 	}
 	return fn(super, sel, args...)
 }
